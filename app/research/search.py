@@ -135,9 +135,9 @@ def search_research(settings: Settings, *, query: str = "", sources: list[str] |
                 try:
                     if not _within_date(problem, days): continue
                     text = _text(problem)
-                    if query.strip() and query_terms and not any(term in text for term in query_terms): continue
+                    if query.strip() and query_terms and sum(1 for term in query_terms if term in text) < max(1, (len(query_terms) + 3) // 4): continue
                     classified_category, classified_intent = _classify(text)
-                    if category != "all" and classified_category != category: continue
+                    if category != "all" and classified_category not in {category, "other"} and category not in {str(tag).lower() for tag in problem.tags}: continue
                     if intent != "all" and classified_intent != intent: continue
                     dedup_key = f"{source}:{_dedup_key(problem)}"
                     if dedup_key in seen: continue
