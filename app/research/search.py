@@ -117,7 +117,7 @@ def search_research(settings: Settings, *, query: str = "", sources: list[str] |
         "github": lambda: fetch_github_issues(query=(f"{query} is:issue is:open" if query.strip() else DEFAULT_QUERY), limit=settings.research_limit_per_source, timeout=settings.research_timeout_seconds),
         "reddit": lambda: fetch_reddit(limit=settings.research_limit_per_source, user_agent=settings.reddit_user_agent, timeout=settings.research_timeout_seconds, query=query),
         "stackoverflow": lambda: fetch_stackoverflow(limit=settings.research_limit_per_source, timeout=settings.research_timeout_seconds, query=query),
-        "rss": lambda: fetch_rss(settings.rss_feed_list, limit=settings.research_limit_per_source, query=query, timeout=settings.research_timeout_seconds),
+        "rss": lambda: fetch_rss(list(dict.fromkeys(([website_url.rstrip("/") + "/feed/"] if website_url.strip() else []) + settings.rss_feed_list)), limit=settings.research_limit_per_source, query=query, timeout=settings.research_timeout_seconds),
         "web": lambda: fetch_web(query=query, limit=settings.research_limit_per_source, timeout=settings.research_timeout_seconds, website_url=website_url),
     }
     items: list[SearchItem] = []; failed: list[str] = []; failed_details: dict[str, str] = {}; seen: set[str] = set(); query_terms = [term for term in re.findall(r"[a-z0-9][a-z0-9_-]{2,}", query.lower())]; source_counts: dict[str, int] = {source: 0 for source in selected}
