@@ -104,3 +104,25 @@ def test_search_returns_source_error_details(tmp_path, monkeypatch):
     result = search_research(settings, query="website marketing", sources=["reddit"], category="all")
     assert result["failed_sources"] == ["reddit"]
     assert "rate limited" in result["source_errors"]["reddit"]
+
+
+def test_dashboard_profile_research_and_content_actions_are_wired():
+    from pathlib import Path
+
+    dashboard = Path("app/dashboard/full_ui.js").read_text(encoding="utf-8")
+    sync = Path("app/dashboard/profile_research_sync.js").read_text(encoding="utf-8")
+    assert "website_url:profileConfig" in dashboard
+    assert "profile.config?.categories" in dashboard
+    assert "createContentFromResearch" in dashboard
+    assert "data-draft-image" in dashboard
+    assert "profiles/active" in dashboard
+    assert "profiles/default" in sync
+    assert "researchSort" in dashboard and "value=\"source\"" in dashboard
+
+
+def test_default_and_active_profile_routes_are_registered():
+    from pathlib import Path
+
+    main = Path("app/main.py").read_text(encoding="utf-8")
+    assert '@app.get("/profiles/default")' in main
+    assert '@app.get("/profiles/active")' in main
