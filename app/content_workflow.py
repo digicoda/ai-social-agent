@@ -73,8 +73,8 @@ def generate_for_problem(settings: Settings, problem_id: int) -> dict[str, Any]:
 
 
 def generate_from_intelligence(settings: Settings, limit: int = 10) -> dict[str, int]:
-    if not settings.gemini_api_key:
-        raise ContentGenerationError("GEMINI_API_KEY is not configured")
+    if not _provider_credentials(settings)[1]:
+        raise ContentGenerationError(f"{settings.ai_provider.upper()} API key is not configured")
     db = connect(settings.database_url)
     try:
         rows = db.execute("SELECT p.id FROM problems p LEFT JOIN ai_intelligence ai ON ai.problem_id=p.id LEFT JOIN problem_analyses pa ON pa.problem_id=p.id LEFT JOIN content_drafts d ON d.problem_id=p.id AND d.status!='rejected' WHERE d.id IS NULL AND (ai.problem_id IS NOT NULL OR pa.problem_id IS NOT NULL) ORDER BY COALESCE(ai.opportunity_score,0) DESC,COALESCE(ai.confidence,pa.confidence,0) DESC,p.discovered_at DESC LIMIT ?", (limit,)).fetchall()
