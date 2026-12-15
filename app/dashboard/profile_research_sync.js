@@ -17,7 +17,7 @@ const SOURCE_NAMES={github:'GitHub',reddit:'Reddit',stackoverflow:'Stack Overflo
 let versionInfo=null;
 function cookieProfile(){const m=document.cookie.match('(?:^|; )ai_social_profile=([^;]*)');return m?decodeURIComponent(m[1]):''}
 function autoSources(categories){const c=new Set((categories||[]).map(x=>String(x).toLowerCase()));const out=new Set(['web','reddit','rss']);if([...c].some(x=>['technology','ai','development','security','wordpress','ecommerce'].includes(x)))['github','stackoverflow'].forEach(x=>out.add(x));return [...out]}
-async function currentProfile(){const id=cookieProfile();const d=await api('/profiles');if(id){const p=d.items.find(x=>String(x.id)===String(id));if(p)return p}return null}
+async function currentProfile(){const id=cookieProfile();if(!id)return await api('/profiles/default');const d=await api('/profiles');return d.items.find(x=>String(x.id)===String(id))||await api('/profiles/default')}
 function setSelect(id,value){const el=$(id);if(el&&value!==undefined)el.value=value}
 function applyProfileToResearch(p){const note=$('profileResearchNote');if(!note)return;if(!p){window.__activeProfileResearch=null;note.style.display='block';note.textContent='Default / Shared research — no profile is selected. Research filters can be set manually.';return}
 const c=p.config||{},cats=Array.isArray(c.categories)?c.categories:[],sources=c.source_mode==='manual'?(c.sources||[]):autoSources(cats);
