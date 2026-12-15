@@ -137,7 +137,8 @@ def search_research(settings: Settings, *, query: str = "", sources: list[str] |
                     text = _text(problem)
                     if query.strip() and query_terms and sum(1 for term in query_terms if term in text) < max(1, (len(query_terms) + 3) // 4): continue
                     classified_category, classified_intent = _classify(text)
-                    category_terms = {"marketing": ("marketing", "campaign", "advertising", "advertisement", "promotion", "social media", "ads", "conversion", "conversions", "lead generation", "brand"), "seo": ("seo", "search engine", "ranking", "traffic", "backlink"), "ecommerce": ("ecommerce", "e-commerce", "online store", "checkout", "cart", "product page"), "wordpress": ("wordpress", "woocommerce", "elementor", "wp plugin")}; category_match = classified_category in {category, "other"} or category in {str(tag).lower() for tag in problem.tags} or any(term in text for term in category_terms.get(category, (category,)));\n                    if category != "all" and not category_match: continue
+                    category_terms = {"marketing": ("marketing", "campaign", "advertising", "advertisement", "promotion", "social media", "ads", "conversion", "conversions", "lead generation", "brand"), "seo": ("seo", "search engine", "ranking", "traffic", "backlink"), "ecommerce": ("ecommerce", "e-commerce", "online store", "checkout", "cart", "product page"), "wordpress": ("wordpress", "woocommerce", "elementor", "wp plugin")}; category_match = classified_category in {category, "other"} or category in {str(tag).lower() for tag in problem.tags} or any(term in text for term in category_terms.get(category, (category,)));
+                    if category != "all" and not category_match: continue
                     if intent != "all" and classified_intent != intent: continue
                     dedup_key = f"{source}:{_dedup_key(problem)}"
                     if dedup_key in seen: continue
