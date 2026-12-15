@@ -36,7 +36,7 @@ def fetch_web(query: str, limit: int = 10, timeout: float = 15.0, website_url: s
         response.raise_for_status()
     text = response.text
     results: list[Problem] = []
-    pattern = re.compile(r'<a[^>]+class=["\']result__a["\'][^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', re.I | re.S)
+    pattern = re.compile(r'<a(?=[^>]*class=["\'][^"\']*result__a[^"\']*["\'])(?=[^>]*href=["\']([^"\']+)["\'])[^>]*>(.*?)</a>', re.I | re.S)
     for index, match in enumerate(pattern.finditer(text)):
         if index >= limit:
             break
