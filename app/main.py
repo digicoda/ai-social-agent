@@ -103,6 +103,12 @@ def system_uninstall(request:Request,x_api_key:str|None=Header(default=None)):
     return {"status":"started","message":"Uninstall started. AI Social Agent will be removed after the running service stops."}
 @app.get("/profiles")
 def profiles_get(request:Request,x_api_key:str|None=Header(default=None)):_authorize(x_api_key,request);return {"items":list_profiles(get_settings().database_url)}
+@app.get("/profiles/active")
+def profiles_active(request:Request,x_api_key:str|None=Header(default=None)):
+    _authorize(x_api_key,request)
+    raw=request.cookies.get("ai_social_profile","")
+    profile=get_profile(get_settings().database_url,int(raw)) if raw.isdigit() else None
+    return {"profile":profile or {"id":None,"name":"Default / Shared","config":DEFAULT_PROFILE,"enabled":True,"next_run":None,"last_run":None,"last_status":"default"}}
 @app.get("/profiles/default")
 def profiles_default(request:Request,x_api_key:str|None=Header(default=None)):
     _authorize(x_api_key,request)
