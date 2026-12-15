@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+import html
+import re
 
 import httpx
 
@@ -15,7 +17,7 @@ def fetch_stackoverflow(tags: list[str] | None = None, limit: int = 25, timeout:
         "sort": "relevance" if query.strip() else "activity",
         "order": "desc",
         "pagesize": min(limit, 100),
-        "filter": "default",
+        "filter": "withbody",
     }
     if query.strip():
         params["q"] = query.strip()
@@ -25,5 +27,5 @@ def fetch_stackoverflow(tags: list[str] | None = None, limit: int = 25, timeout:
     response.raise_for_status()
     problems: list[Problem] = []
     for item in response.json().get("items", [])[:limit]:
-        problems.append(Problem(source="stackoverflow", external_id=str(item["question_id"]), title=item.get("title", "Untitled question"), url=item.get("link", ""), tags=item.get("tags", []), score=int(item.get("score", 0)), comments=int(item.get("answer_count", 0)), published_at=datetime.fromtimestamp(item["creation_date"], tz=timezone.utc), metadata={"is_answered": bool(item.get("is_answered"))}))
+        problems.append(Problem(source="stackoverflow", external_id=str(item["question_id"]), title=item.get("title", "Untitled question"), url=item.get("link", ""), body=re.sub(r"\\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", item.get("body", "") or ""))).strip(), tags=item.get("tags", []), score=int(item.get("score", 0)), comments=int(item.get("answer_count", 0)), published_at=datetime.fromtimestamp(item["creation_date"], tz=timezone.utc), metadata={"is_answered": bool(item.get("is_answered"))}))
     return problems
