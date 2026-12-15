@@ -34,3 +34,73 @@ def test_content_analysis_legacy_object_is_normalized():
     finally:
         workflow._content_analysis = original
         workflow.create_ai_client = original_create
+
+
+from datetime import datetime, timezone
+
+from app.ai import ProblemAnalysis
+from app.config import Settings
+from app.content import _generate, _provider_credentials
+from app.profiles import _merged
+from app.research.search import search_research
+from app.schemas import Problem
+
+
+def test_content_provider_credentials_follow_profile_selection():
+    settings = Settings(ai_provider="openai", openai_api_key="openai-test", openai_model="gpt-test",
+                       huggingface_api_key="hf-test", huggingface_model="hf-test-model")
+    assert _provider_credentials(settings)[:3] == ("openai", "openai-test", "gpt-test")
+    settings = settings.model_copy(update={"ai_provider": "huggingface"})
+    assert _provider_credentials(settings)[:3] == ("huggingface", "hf-test", "hf-test-model")
+
+
+def test_content_generation_uses_selected_openai_compatible_provider():
+    class Response:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return {"choices": [{"message": {"content": '{"title":"Useful draft","body":"Grounded content","hashtags":["seo"],"call_to_action":"What do you think?","confidence":88}'}}]}
+
+    class Client:
+        def post(self, url, **kwargs):
+            self.url, self.kwargs = url, kwargs
+            return Response()
+
+    settings = Settings(ai_provider="openai", openai_api_key="test-key", openai_model="gpt-test")
+    problem = Problem(source="reddit", external_id="r1", title="A real problem", url="https://example.com", body="Source-grounded details")
+    analysis = ProblemAnalysis("pain", "audience", "cause", "solution", ["hook one", "hook two", "hook three"], [], 90)
+    client = Client()
+    draft = _generate(client, settings, problem, analysis)
+    assert client.url == "https://api.openai.com/v1/chat/completions"
+    assert client.kwargs["headers"]["Authorization"] == "Bearer test-key"
+    assert draft.title == "Useful draft"
+    assert draft.confidence == 88
+
+
+def test_profile_marketing_category_uses_web_reddit_rss_without_technical_sources():
+    from app.profile_automation import _effective_sources
+    profile = _merged({"categories": ["marketing"], "source_mode": "auto"})
+    assert set(_effective_sources(profile)) == {"web", "reddit", "rss"}
+
+
+def test_search_keeps_unclassified_results_when_category_selected(tmp_path, monkeypatch):
+    import app.research.search as research
+    problem = Problem(source="reddit", external_id="marketing-1",
+                      title="Small business owners discuss website conversions",
+                      url="https://www.reddit.com/r/smallbusiness/comments/example",
+                      body="A discussion about improving a business website.",
+                      discovered_at=datetime.now(timezone.utc))
+    monkeypatch.setattr(research, "fetch_reddit", lambda **kwargs: [problem])
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'research.db'}", research_limit_per_source=10)
+    result = search_research(settings, query="website conversions", sources=["reddit"], category="marketing", time_range="30d")
+    assert len(result["items"]) == 1
+    assert result["items"][0]["source"] == "reddit"
+
+
+def test_search_returns_source_error_details(tmp_path, monkeypatch):
+    import app.research.search as research
+    monkeypatch.setattr(research, "fetch_reddit", lambda **kwargs: (_ for _ in ()).throw(RuntimeError("Reddit rate limited")))
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'research.db'}")
+    result = search_research(settings, query="website marketing", sources=["reddit"], category="all")
+    assert result["failed_sources"] == ["reddit"]
+    assert "rate limited" in result["source_errors"]["reddit"]
