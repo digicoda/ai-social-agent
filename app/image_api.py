@@ -1,4 +1,6 @@
+from pathlib import Path
 from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from .config import get_settings
 from .content import generate_image_for_draft
@@ -15,6 +17,17 @@ def _auth(request:Request,x_api_key:str|None):
 @router.get("/presets")
 def presets(request:Request,x_api_key:str|None=Header(default=None)):
     _auth(request,x_api_key); return {"items":IMAGE_SHORTCODES}
+@router.get("/file/{asset_id}")
+def image_file(asset_id:int,request:Request,x_api_key:str|None=Header(default=None)):
+    _auth(request,x_api_key); settings=get_settings(); db=connect(settings.database_url)
+    try:
+        row=db.execute("SELECT path FROM image_assets WHERE id=?",(asset_id,)).fetchone()
+    finally: db.close()
+    if row is None: raise HTTPException(status_code=404,detail="image asset not found")
+    root=(Path("data")/"media"/"generated").resolve(); path=Path(row["path"]).resolve()
+    if root not in path.parents or not path.is_file(): raise HTTPException(status_code=404,detail="image file not found")
+    return FileResponse(path,media_type="image/png",filename=path.name)
+
 @router.get("/draft/{draft_id}")
 def draft_images(draft_id:int,request:Request,x_api_key:str|None=Header(default=None)):
     _auth(request,x_api_key); return {"items":list_image_assets(get_settings().database_url,draft_id=draft_id)}

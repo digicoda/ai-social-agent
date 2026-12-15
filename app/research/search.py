@@ -117,17 +117,17 @@ def search_research(settings: Settings, *, query: str = "", sources: list[str] |
         "github": lambda: fetch_github_issues(query=(f"{query} is:issue is:open" if query.strip() else DEFAULT_QUERY), limit=settings.research_limit_per_source, timeout=settings.research_timeout_seconds),
         "reddit": lambda: fetch_reddit(limit=settings.research_limit_per_source, user_agent=settings.reddit_user_agent, timeout=settings.research_timeout_seconds, query=query),
         "stackoverflow": lambda: fetch_stackoverflow(limit=settings.research_limit_per_source, timeout=settings.research_timeout_seconds, query=query),
-        "rss": lambda: fetch_rss(settings.rss_feed_list, limit=settings.research_limit_per_source, query=query, timeout=settings.research_timeout_seconds),
+        "rss": lambda: fetch_rss(list(dict.fromkeys(([website_url.rstrip("/") + "/feed/"] if website_url.strip() else []) + settings.rss_feed_list)), limit=settings.research_limit_per_source, query=query, timeout=settings.research_timeout_seconds),
         "web": lambda: fetch_web(query=query, limit=settings.research_limit_per_source, timeout=settings.research_timeout_seconds, website_url=website_url),
     }
-    items: list[SearchItem] = []; failed: list[str] = []; seen: set[str] = set(); query_terms = [term for term in re.findall(r"[a-z0-9][a-z0-9_-]{2,}", query.lower())]; source_counts: dict[str, int] = {source: 0 for source in selected}
+    items: list[SearchItem] = []; failed: list[str] = []; failed_details: dict[str, str] = {}; seen: set[str] = set(); query_terms = [term for term in re.findall(r"[a-z0-9][a-z0-9_-]{2,}", query.lower())]; source_counts: dict[str, int] = {source: 0 for source in selected}
     fetched: dict[str, list[Problem]] = {}
     with ThreadPoolExecutor(max_workers=min(5, max(1, len(selected)))) as pool:
         futures = {pool.submit(fetchers[source]): source for source in selected}
         for future in as_completed(futures):
             source = futures[future]
             try: fetched[source] = future.result()
-            except Exception: failed.append(source); fetched[source] = []
+            except Exception as exc: failed.append(source); failed_details[source] = str(exc)[:300]; fetched[source] = []
     db = connect(settings.database_url)
     try:
         for source in selected:
@@ -135,9 +135,10 @@ def search_research(settings: Settings, *, query: str = "", sources: list[str] |
                 try:
                     if not _within_date(problem, days): continue
                     text = _text(problem)
-                    if query.strip() and query_terms and not any(term in text for term in query_terms): continue
+                    if query.strip() and query_terms and sum(1 for term in query_terms if term in text) < max(1, (len(query_terms) + 3) // 4): continue
                     classified_category, classified_intent = _classify(text)
-                    if category != "all" and classified_category != category: continue
+                    category_terms = {"marketing": ("marketing", "campaign", "advertising", "advertisement", "promotion", "social media", "ads", "conversion", "conversions", "lead generation", "brand"), "seo": ("seo", "search engine", "ranking", "traffic", "backlink"), "ecommerce": ("ecommerce", "e-commerce", "online store", "checkout", "cart", "product page"), "wordpress": ("wordpress", "woocommerce", "elementor", "wp plugin")}; category_match = classified_category in {category, "other"} or category in {str(tag).lower() for tag in problem.tags} or any(term in text for term in category_terms.get(category, (category,)));
+                    if category != "all" and not category_match: continue
                     if intent != "all" and classified_intent != intent: continue
                     dedup_key = f"{source}:{_dedup_key(problem)}"
                     if dedup_key in seen: continue
@@ -145,11 +146,11 @@ def search_research(settings: Settings, *, query: str = "", sources: list[str] |
                     row = db.execute("SELECT id FROM problems WHERE source=? AND external_id=?", (problem.source, problem.external_id)).fetchone(); problem_id = int(row["id"]) if row else None
                     sentiment = _sentiment(text); severity = _severity(text, classified_intent); relevance, opportunity, trend = _score(problem, _relevance(problem, query), classified_intent, severity)
                     items.append(SearchItem(source, problem.external_id, problem.title, problem.url, problem.body, problem.tags, problem.score, problem.comments, problem.published_at.isoformat() if problem.published_at else None, classified_category, classified_intent, relevance, opportunity, trend, sentiment, severity, problem_id)); source_counts[source] += 1
-                except Exception:
-                    failed.append(source)
+                except Exception as exc:
+                    failed.append(source); failed_details.setdefault(source, str(exc)[:300])
     finally: db.close()
     items.sort(key=lambda x: (x.opportunity, x.relevance, x.trend, x.severity), reverse=True)
-    return {"items": [asdict(item) for item in items[:limit]], "total": len(items), "failed_sources": sorted(set(failed)), "sources": selected, "source_counts": source_counts, "clusters": _cluster(items), "filters": {"query": query, "category": category, "intent": intent, "time_range": time_range, "website_url": website_url}}
+    return {"items": [asdict(item) for item in items[:limit]], "total": len(items), "failed_sources": sorted(set(failed)), "source_errors": failed_details, "sources": selected, "source_counts": source_counts, "clusters": _cluster(items), "filters": {"query": query, "category": category, "intent": intent, "time_range": time_range, "website_url": website_url}}
 
 def search_options() -> dict[str, Any]:
     return {"sources": [{"id": "github", "name": "GitHub Issues", "enabled": True}, {"id": "reddit", "name": "Reddit", "enabled": True}, {"id": "stackoverflow", "name": "Stack Overflow", "enabled": True}, {"id": "rss", "name": "RSS / News", "enabled": True}, {"id": "web", "name": "Web Search", "enabled": True}], "categories": list(CATEGORIES), "intents": list(INTENTS), "time_ranges": list(TIME_RANGES), "modes": ["quick", "standard", "deep"]}
