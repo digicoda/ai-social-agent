@@ -15,7 +15,7 @@ from .content_workflow import generate_for_problem, generate_from_intelligence
 from .dashboard import dashboard_login, dashboard_logout, dashboard_page
 from .intelligence import list_clusters, list_intelligence, run_intelligence
 from .profile_automation import run_due_profile_automation, run_profile_cycle
-from .profiles import delete_profile, get_profile, list_profiles, save_profile
+from .profiles import DEFAULT_PROFILE, delete_profile, get_profile, list_profiles, save_profile
 from .publish_service import publish_draft
 from .publishing import PublishingError
 from .readiness import check_readiness
@@ -103,6 +103,10 @@ def system_uninstall(request:Request,x_api_key:str|None=Header(default=None)):
     return {"status":"started","message":"Uninstall started. AI Social Agent will be removed after the running service stops."}
 @app.get("/profiles")
 def profiles_get(request:Request,x_api_key:str|None=Header(default=None)):_authorize(x_api_key,request);return {"items":list_profiles(get_settings().database_url)}
+@app.get("/profiles/default")
+def profiles_default(request:Request,x_api_key:str|None=Header(default=None)):
+    _authorize(x_api_key,request)
+    return {"id":None,"name":"Default / Shared","config":DEFAULT_PROFILE,"enabled":True,"next_run":None,"last_run":None,"last_status":"default"}
 @app.get("/profiles/{profile_id}")
 def profile_get(profile_id:int,request:Request,x_api_key:str|None=Header(default=None)):
     _authorize(x_api_key,request);item=get_profile(get_settings().database_url,profile_id)
