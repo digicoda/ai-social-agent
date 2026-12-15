@@ -68,7 +68,7 @@ def test_targeted_generation_auto_analyzes_unanalyzed_item(tmp_path, monkeypatch
     monkeypatch.setattr(content_workflow, "create_ai_client", lambda settings: FakeClient())
     monkeypatch.setattr(content_workflow, "_generate", lambda client, settings, problem, analysis: FakeDraft())
 
-    settings = Settings(database_url=db, gemini_api_key="test-key")
+    settings = Settings(database_url=db, ai_provider="gemini", gemini_api_key="test-key")
     result = content_workflow.generate_for_problem(settings, pid)
     assert result["generated"] == 1
     check = connect(db)
